@@ -14,7 +14,7 @@ const TABLES = {
   notifications:['title','message','notification_type','due_at','is_read']
 };
 const REQUIRED = {pigs:['pig_code','breed','gender'],health_records:['observation'],vaccinations:['vaccine_name','vaccination_date'],feeding_records:['feed_type','quantity_kg'],weight_records:['pig_id','weight_kg'],breeding_records:['mating_date'],financial_transactions:['transaction_type','category','amount_npr'],marketplace_listings:['title','breed','asking_price_npr'],notifications:['title','message']};
-const hash = v => crypto.createHash('sha256').update(v).digest('hex');
+const hash = v => crypto.createHmac('sha256', process.env.SESSION_SECRET).update(v).digest('hex');
 const email = v => String(v||'').trim().toLowerCase();
 function send(res,status,data){res.statusCode=status;res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');res.end(JSON.stringify(data));}
 function body(req){return new Promise((resolve,reject)=>{let s='';req.on('data',c=>{s+=c;if(s.length>1000000)reject(new Error('Request too large'));});req.on('end',()=>{try{resolve(s?JSON.parse(s):{});}catch(e){reject(new Error('Invalid JSON'));}});req.on('error',reject);});}
