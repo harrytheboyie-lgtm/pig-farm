@@ -42,5 +42,22 @@ async function farmProfile(root){let f=state.farm||{};if(!state.demo){try{f=(awa
 function profile(root){root.innerHTML='<div class="welcome"><div><h2>My Profile</h2><p>Personal account information.</p></div></div>'+panel('Account details','Your login profile','<div class="profile-row"><div class="avatar">'+esc((state.user?.name||'F')[0])+'</div><div><strong>'+esc(state.user?.name||'Demo Farmer')+'</strong><small>'+esc(state.user?.email||'demo@pigcare.local')+'</small></div></div><p class="muted" style="font-size:12px;margin-top:20px">Language preference: English. Nepali interface translation is planned for a future release.</p>')}
 async function loadAuth(){try{const d=await api('/auth/me');state.user=d.user;state.farm=d.farm;renderShell()}catch(e){renderLanding();if(e.message&&e.message!=='Please sign in.')toast(e.message,'error')}}
 document.addEventListener('click',async e=>{const page=e.target.closest('[data-page]')?.dataset.page,action=e.target.closest('[data-action]')?.dataset.action,add=e.target.closest('[data-add]')?.dataset.add,edit=e.target.closest('[data-edit]'),del=e.target.closest('[data-delete]');if(page){state.page=page;renderShell()}if(action==='login')renderAuth('login');if(action==='register')renderAuth('register');if(action==='home')renderLanding();if(action==='demo'){state.demo=true;state.user={name:'Demo Farmer',email:'demo@pigcare.local'};state.farm={name:'Demo Farm · Nepal'};state.records=demoData();state.page='dashboard';renderShell()}if(action==='menu')$('#sidebar')?.classList.toggle('open');if(action==='logout'){try{if(!state.demo)await api('/auth/logout',{method:'POST'})}catch{}state.user=null;state.demo=false;state.records={};renderLanding()}if(add)openForm(add);if(edit){const key=state.page;openForm(key,edit.dataset.edit)}if(del)deleteRecord(state.page,del.dataset.delete)});
-document.addEventListener('DOMContentLoaded',()=>{if(window.lucide)lucide.createIcons();renderLanding();loadAuth()});
-const observer=new MutationObserver(()=>{if(window.lucide)lucide.createIcons()});observer.observe(document.documentElement,{childList:true,subtree:true});
+function startPigCare(){
+ if(window.__pigCareStarted)return;
+ window.__pigCareStarted=true;
+ try{
+  renderLanding();
+  loadAuth();
+  if(window.lucide)window.lucide.createIcons();
+ }catch(error){
+  const root=document.querySelector('#app');
+  if(root)root.innerHTML='<section style="max-width:680px;margin:12vh auto;padding:32px;font:16px system-ui;color:#35232c"><h1>PigCare Nepal</h1><h2>We could not start the workspace.</h2><p>Please refresh the page. If the problem continues, contact the site administrator.</p><button onclick="location.reload()" style="padding:12px 18px;background:#c72b78;color:white;border:0;border-radius:8px">Reload PigCare</button></section>';
+  console.error('PigCare startup error:',error);
+ }
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',startPigCare,{once:true});
+else startPigCare();
+window.addEventListener('error',event=>console.error('PigCare browser error:',event.message,event.filename,event.lineno));
+window.addEventListener('unhandledrejection',event=>console.error('PigCare async error:',event.reason));
+const observer=new MutationObserver(()=>{if(window.lucide)window.lucide.createIcons()});
+observer.observe(document.documentElement,{childList:true,subtree:true});
