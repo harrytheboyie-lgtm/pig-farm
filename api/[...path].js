@@ -33,7 +33,7 @@ module.exports=async function(req,res){
  try{
   if(path==='/auth/register'&&method==='POST'){
    const b=await body(req),name=String(b.name||'').trim(),mail=email(b.email),password=String(b.password||''),farmName=String(b.farm_name||'').trim();
-   if(name.length<2||name.length>120||!/^\\S+@\\S+\\.\\S+$/.test(mail)||password.length<10||password.length>200||farmName.length<2)return send(res,400,{error:'Enter a valid name, email, farm name and a password of at least 10 characters.'});
+   if(name.length<2||name.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)||password.length<10||password.length>200||farmName.length<2)return send(res,400,{error:'Enter a valid name, email, farm name and a password of at least 10 characters.'});
    if((await sql.query('SELECT id FROM public.users WHERE email=$1',[mail])).rows.length)return send(res,409,{error:'An account with this email already exists.'});
    const u=(await sql.query('INSERT INTO public.users(name,email,password_hash,phone) VALUES($1,$2,$3,$4) RETURNING id,name,email,phone,preferred_language',[name,mail,await bcrypt.hash(password,12),b.phone||null])).rows[0];
    const f=(await sql.query('INSERT INTO public.farms(name,owner_user_id,phone) VALUES($1,$2,$3) RETURNING id,name,province,district,municipality,address,phone',[farmName,u.id,b.phone||null])).rows[0];
