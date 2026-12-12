@@ -73,6 +73,7 @@ module.exports=async function(req,res){
   if(method==='POST'){
    const missing=(REQUIRED[table]||[]).filter(k=>data[k]===undefined||data[k]===null||data[k]==='');if(missing.length)return send(res,400,{error:'Required fields missing: '+missing.join(', ')});
    if(table==='notifications')data.user_id=userId;
+   if(table==='marketplace_listings')data.seller_user_id=userId;
    const keys=Object.keys(data),cols=['farm_id'].concat(keys),vals=[farmId].concat(keys.map(k=>data[k])),ph=vals.map((v,i)=>'$'+(i+1)).join(',');
    const row=(await sql.query('INSERT INTO public.'+table+'('+cols.join(',')+') VALUES('+ph+') RETURNING *',vals)).rows[0];return send(res,201,{item:row});
   }
