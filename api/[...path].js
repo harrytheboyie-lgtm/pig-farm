@@ -30,6 +30,7 @@ module.exports=async function(req,res){
  if(method==='OPTIONS'){res.statusCode=204;res.setHeader('Allow','GET,POST,PATCH,DELETE,OPTIONS');return res.end();}
  if(!process.env.DATABASE_URL||!process.env.SESSION_SECRET)return send(res,503,{error:'Server setup is incomplete. Database configuration is required.'});
  const sql=neon(process.env.DATABASE_URL);
+ if(path==='/health'&&method==='GET'){try{const check=await sql.query('SELECT 1 AS ok');return send(res,200,{status:'ok',database:check.rows?.[0]?.ok===1?'connected':'unknown'});}catch(e){console.error('PigCare health check failed:',e);return send(res,503,{status:'error',database:'unavailable'});}}
  try{
   if(path==='/auth/register'&&method==='POST'){
    const b=await body(req),name=String(b.name||'').trim(),mail=email(b.email),password=String(b.password||''),farmName=String(b.farm_name||'').trim();
@@ -83,8 +84,9 @@ module.exports=async function(req,res){
   const row=(await sql.query('UPDATE public.'+table+' SET '+set+(table==='marketplace_listings'?',updated_at=now()':'')+' WHERE id=$'+(vals.length-1)+' AND farm_id=$'+vals.length+' RETURNING *',vals)).rows[0];
   return row?send(res,200,{item:row}):send(res,404,{error:'Record not found.'});
  }catch(e){
-  const m=String(e&&e.message||'');if(m.includes('duplicate key'))return send(res,409,{error:'That record already exists.'});
+  const m=String(e&&e.message||'');console.error('PigCare API request failed:',{path,method,code:e&&e.code,message:m});if(m.includes('duplicate key'))return send(res,409,{error:'An account or record with these details already exists.'});
   if(m.includes('violates check constraint')||m.includes('invalid input syntax'))return send(res,400,{error:'Please check the values entered.'});
-  return send(res,500,{error:'A server error occurred. Please try again.'});
+  if(m.includes('password')||m.includes('hash'))return send(res,500,{error:'The account security service could not complete this request.'});
+  return send(res,500,{error:'The server could not complete the request. Please try again.',reference:e&&e.code?String(e.code):'SERVER_ERROR'});
  }
 };
