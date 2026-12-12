@@ -22,7 +22,7 @@ function getCookie(req){const parts=(req.headers.cookie||'').split(';');for(cons
 function setCookie(res,token,age){res.setHeader('Set-Cookie','pigcare_session='+encodeURIComponent(token)+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+age);}
 async function identity(sql,req,tokenOverride){
  const token=tokenOverride||getCookie(req);if(!token)return null;
- const rows=(await db.query("SELECT u.id user_id,u.name,u.email,u.phone,u.preferred_language,f.id farm_id,f.name farm_name,f.province,f.district,f.municipality,f.address,f.phone farm_phone FROM public.sessions s JOIN public.users u ON u.id=s.user_id JOIN public.farm_memberships m ON m.user_id=u.id JOIN public.farms f ON f.id=m.farm_id WHERE s.token_hash=$1 AND s.expires_at>now() ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END,m.created_at LIMIT 1",[hash(token)])).rows;
+ const rows=(await sql.query("SELECT u.id user_id,u.name,u.email,u.phone,u.preferred_language,f.id farm_id,f.name farm_name,f.province,f.district,f.municipality,f.address,f.phone farm_phone FROM public.sessions s JOIN public.users u ON u.id=s.user_id JOIN public.farm_memberships m ON m.user_id=u.id JOIN public.farms f ON f.id=m.farm_id WHERE s.token_hash=$1 AND s.expires_at>now() ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END,m.created_at LIMIT 1",[hash(token)])).rows;
  if(!rows.length)return null;const r=rows[0];return {user:{id:r.user_id,name:r.name,email:r.email,phone:r.phone,preferred_language:r.preferred_language},farm:{id:r.farm_id,name:r.farm_name,province:r.province,district:r.district,municipality:r.municipality,address:r.address,phone:r.farm_phone}};
 }
 module.exports=async function(req,res){
