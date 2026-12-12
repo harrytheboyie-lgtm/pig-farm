@@ -26,7 +26,7 @@ async function identity(sql,req,tokenOverride){
  if(!rows.length)return null;const r=rows[0];return {user:{id:r.user_id,name:r.name,email:r.email,phone:r.phone,preferred_language:r.preferred_language},farm:{id:r.farm_id,name:r.farm_name,province:r.province,district:r.district,municipality:r.municipality,address:r.address,phone:r.farm_phone}};
 }
 module.exports=async function(req,res){
- const path='/'+String(req.query&&req.query.path||'').replace(/^\\/+|\\/+$/g,'');const method=req.method||'GET';
+ const routeParts=req.query&&req.query.path;const route=Array.isArray(routeParts)?routeParts.join('/'):String(routeParts||'');const path='/'+route.replace(/^\\/+|\\/+$/g,'');const method=req.method||'GET';
  if(method==='OPTIONS'){res.statusCode=204;res.setHeader('Allow','GET,POST,PATCH,DELETE,OPTIONS');return res.end();}
  if(!process.env.DATABASE_URL||!process.env.SESSION_SECRET)return send(res,503,{error:'Server setup is incomplete. Database configuration is required.'});
  const sql=neon(process.env.DATABASE_URL);
