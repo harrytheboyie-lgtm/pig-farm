@@ -36,7 +36,7 @@ module.exports=async function(req,res){
  const method=req.method||'GET';
  if(method==='OPTIONS'){res.statusCode=204;res.setHeader('Allow','GET,POST,PATCH,DELETE,OPTIONS');return res.end();}
  if(!process.env.DATABASE_URL||!process.env.SESSION_SECRET)return send(res,503,{error:'Server setup is incomplete. Database configuration is required.'});
- const sql=neon(process.env.DATABASE_URL); const db={query:async(...args)=>{const result=await sql.query(...args);return {rows:Array.isArray(result)?result:(result&&Array.isArray(result.rows)?result.rows:[])};}};
+ const sql=neon(process.env.DATABASE_URL,{fullResults:true}); const db={query:(...args)=>sql.query(...args)};
  if(path==='/health'&&method==='GET'){try{const check=await db.query('SELECT 1 AS ok');return send(res,200,{status:'ok',database:Number(check.rows?.[0]?.ok)===1?'connected':'unknown'});}catch(e){console.error('PigCare health check failed:',e);return send(res,503,{status:'error',database:'unavailable'});}}
  try{
   if(path==='/auth/register'&&method==='POST'){
