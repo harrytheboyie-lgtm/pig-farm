@@ -18,11 +18,13 @@ const mime = {
 };
 
 const server = http.createServer(async (req, res) => {
-  const pathname = new URL(req.url, 'http://localhost').pathname;
+  const requestUrl = new URL(req.url, 'http://localhost');
+  const pathname = requestUrl.pathname;
 
   if (pathname === '/api' || pathname.startsWith('/api/')) {
     const route = pathname.slice('/api/'.length).split('/').filter(Boolean);
-    req.query = { ...(req.query || {}), path: route };
+    // Preserve query parameters such as ?id=... for PATCH and DELETE record actions.
+    req.query = { ...Object.fromEntries(requestUrl.searchParams.entries()), path: route };
     try {
       await apiHandler(req, res);
     } catch (error) {
