@@ -18,6 +18,11 @@ const hash = v => crypto.createHmac('sha256', process.env.SESSION_SECRET).update
 const email = v => String(v||'').trim().toLowerCase();
 function send(res,status,data){res.statusCode=status;res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');res.end(JSON.stringify(data));}
 function body(req){return new Promise((resolve,reject)=>{let s='';req.on('data',c=>{s+=c;if(s.length>1000000)reject(new Error('Request too large'));});req.on('end',()=>{try{resolve(s?JSON.parse(s):{});}catch(e){reject(new Error('Invalid JSON'));}});req.on('error',reject);});}
+function recordId(req){
+ const fromQuery=req.query&&req.query.id;
+ if(fromQuery)return String(fromQuery).trim();
+ try{return new URL(req.url||'/', 'http://localhost').searchParams.get('id')||'';}catch{return '';}
+}
 function getCookie(req){const parts=(req.headers.cookie||'').split(';');for(const p of parts){const i=p.indexOf('=');if(p.slice(0,i).trim()==='pigcare_session')return decodeURIComponent(p.slice(i+1));}return '';}
 function setCookie(res,token,age){res.setHeader('Set-Cookie','pigcare_session='+encodeURIComponent(token)+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+age);}
 async function identity(db,req,tokenOverride){
@@ -73,7 +78,7 @@ module.exports=async function(req,res){
    const rows=(await db.query('SELECT * FROM public.'+table+' WHERE farm_id=$1'+extra+' ORDER BY created_at DESC LIMIT 500',vals)).rows;return send(res,200,{items:rows});
   }
   if(method==='DELETE'){
-   const id=String(req.query&&req.query.id||'');if(!id)return send(res,400,{error:'Record ID is required.'});
+   const id=recordId(req);if(!id)return send(res,400,{error:'Record ID is missing from the edit/delete request. Refresh the records and try again.'});
    const rows=(await db.query('DELETE FROM public.'+table+' WHERE id=$1 AND farm_id=$2 RETURNING id',[id,farmId])).rows;return rows.length?send(res,200,{ok:true}):send(res,404,{error:'Record not found.'});
   }
   if(method!=='POST'&&method!=='PATCH')return send(res,405,{error:'Method not allowed.'});
