@@ -90,7 +90,7 @@ module.exports=async function(req,res){
    const keys=Object.keys(data),cols=['farm_id'].concat(keys),vals=[farmId].concat(keys.map(k=>data[k])),ph=vals.map((v,i)=>'$'+(i+1)).join(',');
    const row=(await db.query('INSERT INTO public.'+table+'('+cols.join(',')+') VALUES('+ph+') RETURNING *',vals)).rows[0];return send(res,201,{item:row});
   }
-  const id=String(req.query&&req.query.id||'');if(!id)return send(res,400,{error:'Record ID is required.'});
+  const id=recordId(req);if(!id)return send(res,400,{error:'Record ID is missing from the edit request. Refresh the records and try again.'});
   const keys=Object.keys(data);if(!keys.length)return send(res,400,{error:'No editable fields were provided.'});
   const vals=keys.map(k=>data[k]),set=keys.map((k,i)=>k+'=$'+(i+1)).join(',');vals.push(id,farmId);
   const row=(await db.query('UPDATE public.'+table+' SET '+set+(table==='marketplace_listings'?',updated_at=now()':'')+' WHERE id=$'+(vals.length-1)+' AND farm_id=$'+vals.length+' RETURNING *',vals)).rows[0];
