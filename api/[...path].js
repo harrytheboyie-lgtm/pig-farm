@@ -22,7 +22,7 @@ function getCookie(req){const parts=(req.headers.cookie||'').split(';');for(cons
 function setCookie(res,token,age){res.setHeader('Set-Cookie','pigcare_session='+encodeURIComponent(token)+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+age);}
 async function identity(sql,req,tokenOverride){
  const token=tokenOverride||getCookie(req);if(!token)return null;
- const rows=(await sql.query("SELECT u.id user_id,u.name,u.email,u.phone,u.preferred_language,f.id farm_id,f.name farm_name,f.province,f.district,f.municipality,f.address,f.phone farm_phone FROM public.sessions s JOIN public.users u ON u.id=s.user_id JOIN public.farm_memberships m ON m.user_id=u.id JOIN public.farms f ON f.id=m.farm_id WHERE s.token_hash=$1 AND s.expires_at>now() ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END,m.created_at LIMIT 1",[hash(token)])).rows;
+ const rows=(await db.query("SELECT u.id user_id,u.name,u.email,u.phone,u.preferred_language,f.id farm_id,f.name farm_name,f.province,f.district,f.municipality,f.address,f.phone farm_phone FROM public.sessions s JOIN public.users u ON u.id=s.user_id JOIN public.farm_memberships m ON m.user_id=u.id JOIN public.farms f ON f.id=m.farm_id WHERE s.token_hash=$1 AND s.expires_at>now() ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END,m.created_at LIMIT 1",[hash(token)])).rows;
  if(!rows.length)return null;const r=rows[0];return {user:{id:r.user_id,name:r.name,email:r.email,phone:r.phone,preferred_language:r.preferred_language},farm:{id:r.farm_id,name:r.farm_name,province:r.province,district:r.district,municipality:r.municipality,address:r.address,phone:r.farm_phone}};
 }
 module.exports=async function(req,res){
@@ -36,26 +36,26 @@ module.exports=async function(req,res){
  const method=req.method||'GET';
  if(method==='OPTIONS'){res.statusCode=204;res.setHeader('Allow','GET,POST,PATCH,DELETE,OPTIONS');return res.end();}
  if(!process.env.DATABASE_URL||!process.env.SESSION_SECRET)return send(res,503,{error:'Server setup is incomplete. Database configuration is required.'});
- const sql=neon(process.env.DATABASE_URL,{fullResults:true});
- if(path==='/health'&&method==='GET'){try{const check=await sql.query('SELECT 1 AS ok');return send(res,200,{status:'ok',database:check.rows?.[0]?.ok===1?'connected':'unknown'});}catch(e){console.error('PigCare health check failed:',e);return send(res,503,{status:'error',database:'unavailable'});}}
+ const sql=neon(process.env.DATABASE_URL); const db={query:async(...args)=>{const result=await sql.query(...args);return {rows:Array.isArray(result)?result:(result&&Array.isArray(result.rows)?result.rows:[])};}};
+ if(path==='/health'&&method==='GET'){try{const check=await db.query('SELECT 1 AS ok');return send(res,200,{status:'ok',database:Number(check.rows?.[0]?.ok)===1?'connected':'unknown'});}catch(e){console.error('PigCare health check failed:',e);return send(res,503,{status:'error',database:'unavailable'});}}
  try{
   if(path==='/auth/register'&&method==='POST'){
    const b=await body(req),name=String(b.name||'').trim(),mail=email(b.email),password=String(b.password||''),farmName=String(b.farm_name||'').trim();
    if(name.length<2||name.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)||password.length<10||password.length>200||farmName.length<2)return send(res,400,{error:'Enter a valid name, email, farm name and a password of at least 10 characters.'});
-   if((await sql.query('SELECT id FROM public.users WHERE email=$1',[mail])).rows.length)return send(res,409,{error:'An account with this email already exists.'});
-   const u=(await sql.query('INSERT INTO public.users(name,email,password_hash,phone) VALUES($1,$2,$3,$4) RETURNING id,name,email,phone,preferred_language',[name,mail,await bcrypt.hash(password,12),b.phone||null])).rows[0];
-   const f=(await sql.query('INSERT INTO public.farms(name,owner_user_id,phone) VALUES($1,$2,$3) RETURNING id,name,province,district,municipality,address,phone',[farmName,u.id,b.phone||null])).rows[0];
-   await sql.query("INSERT INTO public.farm_memberships(farm_id,user_id,role) VALUES($1,$2,'owner')",[f.id,u.id]);
-   const token=crypto.randomBytes(32).toString('base64url');await sql.query("INSERT INTO public.sessions(user_id,token_hash,expires_at) VALUES($1,$2,now()+interval '30 days')",[u.id,hash(token)]);
+   if((await db.query('SELECT id FROM public.users WHERE email=$1',[mail])).rows.length)return send(res,409,{error:'An account with this email already exists.'});
+   const u=(await db.query('INSERT INTO public.users(name,email,password_hash,phone) VALUES($1,$2,$3,$4) RETURNING id,name,email,phone,preferred_language',[name,mail,await bcrypt.hash(password,12),b.phone||null])).rows[0];
+   const f=(await db.query('INSERT INTO public.farms(name,owner_user_id,phone) VALUES($1,$2,$3) RETURNING id,name,province,district,municipality,address,phone',[farmName,u.id,b.phone||null])).rows[0];
+   await db.query("INSERT INTO public.farm_memberships(farm_id,user_id,role) VALUES($1,$2,'owner')",[f.id,u.id]);
+   const token=crypto.randomBytes(32).toString('base64url');await db.query("INSERT INTO public.sessions(user_id,token_hash,expires_at) VALUES($1,$2,now()+interval '30 days')",[u.id,hash(token)]);
    setCookie(res,token,2592000);return send(res,201,{user:u,farm:f});
   }
   if(path==='/auth/login'&&method==='POST'){
-   const b=await body(req),mail=email(b.email),pass=String(b.password||'');const rows=(await sql.query('SELECT id,password_hash FROM public.users WHERE email=$1',[mail])).rows;
+   const b=await body(req),mail=email(b.email),pass=String(b.password||'');const rows=(await db.query('SELECT id,password_hash FROM public.users WHERE email=$1',[mail])).rows;
    if(!rows.length||!(await bcrypt.compare(pass,rows[0].password_hash)))return send(res,401,{error:'Email or password is incorrect.'});
-   const token=crypto.randomBytes(32).toString('base64url');await sql.query("INSERT INTO public.sessions(user_id,token_hash,expires_at) VALUES($1,$2,now()+interval '30 days')",[rows[0].id,hash(token)]);
+   const token=crypto.randomBytes(32).toString('base64url');await db.query("INSERT INTO public.sessions(user_id,token_hash,expires_at) VALUES($1,$2,now()+interval '30 days')",[rows[0].id,hash(token)]);
    setCookie(res,token,2592000);return send(res,200,await identity(sql,req,token));
   }
-  if(path==='/auth/logout'&&method==='POST'){const token=getCookie(req);if(token)await sql.query('DELETE FROM public.sessions WHERE token_hash=$1',[hash(token)]);setCookie(res,'',0);return send(res,200,{ok:true});}
+  if(path==='/auth/logout'&&method==='POST'){const token=getCookie(req);if(token)await db.query('DELETE FROM public.sessions WHERE token_hash=$1',[hash(token)]);setCookie(res,'',0);return send(res,200,{ok:true});}
   const who=await identity(sql,req);
   if(path==='/auth/me'&&method==='GET')return who?send(res,200,who):send(res,401,{error:'Please sign in.'});
   if(!who)return send(res,401,{error:'Please sign in to access your farm.'});
@@ -64,17 +64,17 @@ module.exports=async function(req,res){
   if(path==='/farm'&&method==='PATCH'){
    const b=await body(req),cols=['name','province','district','municipality','address','phone'],sets=[],vals=[];
    cols.forEach(k=>{if(Object.prototype.hasOwnProperty.call(b,k)){vals.push(b[k]||null);sets.push(k+'=$'+vals.length);}});
-   if(sets.length){vals.push(farmId);await sql.query('UPDATE public.farms SET '+sets.join(',')+',updated_at=now() WHERE id=$'+vals.length,vals);}
-   const f=(await sql.query('SELECT id,name,province,district,municipality,address,phone FROM public.farms WHERE id=$1',[farmId])).rows[0];return send(res,200,{farm:f});
+   if(sets.length){vals.push(farmId);await db.query('UPDATE public.farms SET '+sets.join(',')+',updated_at=now() WHERE id=$'+vals.length,vals);}
+   const f=(await db.query('SELECT id,name,province,district,municipality,address,phone FROM public.farms WHERE id=$1',[farmId])).rows[0];return send(res,200,{farm:f});
   }
   const table=path.slice(1);if(!Object.prototype.hasOwnProperty.call(TABLES,table))return send(res,404,{error:'Endpoint not found.'});
   if(method==='GET'){
    const extra=table==='notifications'?' AND (user_id=$2 OR user_id IS NULL)':'';const vals=table==='notifications'?[farmId,userId]:[farmId];
-   const rows=(await sql.query('SELECT * FROM public.'+table+' WHERE farm_id=$1'+extra+' ORDER BY created_at DESC LIMIT 500',vals)).rows;return send(res,200,{items:rows});
+   const rows=(await db.query('SELECT * FROM public.'+table+' WHERE farm_id=$1'+extra+' ORDER BY created_at DESC LIMIT 500',vals)).rows;return send(res,200,{items:rows});
   }
   if(method==='DELETE'){
    const id=String(req.query&&req.query.id||'');if(!id)return send(res,400,{error:'Record ID is required.'});
-   const rows=(await sql.query('DELETE FROM public.'+table+' WHERE id=$1 AND farm_id=$2 RETURNING id',[id,farmId])).rows;return rows.length?send(res,200,{ok:true}):send(res,404,{error:'Record not found.'});
+   const rows=(await db.query('DELETE FROM public.'+table+' WHERE id=$1 AND farm_id=$2 RETURNING id',[id,farmId])).rows;return rows.length?send(res,200,{ok:true}):send(res,404,{error:'Record not found.'});
   }
   if(method!=='POST'&&method!=='PATCH')return send(res,405,{error:'Method not allowed.'});
   const b=await body(req),data={};TABLES[table].forEach(k=>{if(Object.prototype.hasOwnProperty.call(b,k))data[k]=b[k]===''?null:b[k];});
@@ -83,12 +83,12 @@ module.exports=async function(req,res){
    if(table==='notifications')data.user_id=userId;
    if(table==='marketplace_listings')data.seller_user_id=userId;
    const keys=Object.keys(data),cols=['farm_id'].concat(keys),vals=[farmId].concat(keys.map(k=>data[k])),ph=vals.map((v,i)=>'$'+(i+1)).join(',');
-   const row=(await sql.query('INSERT INTO public.'+table+'('+cols.join(',')+') VALUES('+ph+') RETURNING *',vals)).rows[0];return send(res,201,{item:row});
+   const row=(await db.query('INSERT INTO public.'+table+'('+cols.join(',')+') VALUES('+ph+') RETURNING *',vals)).rows[0];return send(res,201,{item:row});
   }
   const id=String(req.query&&req.query.id||'');if(!id)return send(res,400,{error:'Record ID is required.'});
   const keys=Object.keys(data);if(!keys.length)return send(res,400,{error:'No editable fields were provided.'});
   const vals=keys.map(k=>data[k]),set=keys.map((k,i)=>k+'=$'+(i+1)).join(',');vals.push(id,farmId);
-  const row=(await sql.query('UPDATE public.'+table+' SET '+set+(table==='marketplace_listings'?',updated_at=now()':'')+' WHERE id=$'+(vals.length-1)+' AND farm_id=$'+vals.length+' RETURNING *',vals)).rows[0];
+  const row=(await db.query('UPDATE public.'+table+' SET '+set+(table==='marketplace_listings'?',updated_at=now()':'')+' WHERE id=$'+(vals.length-1)+' AND farm_id=$'+vals.length+' RETURNING *',vals)).rows[0];
   return row?send(res,200,{item:row}):send(res,404,{error:'Record not found.'});
  }catch(e){
   const m=String(e&&e.message||'');console.error('PigCare API request failed:',{path,method,code:e&&e.code,message:m});if(m.includes('duplicate key'))return send(res,409,{error:'An account or record with these details already exists.'});
