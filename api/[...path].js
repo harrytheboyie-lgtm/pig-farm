@@ -20,7 +20,7 @@ function send(res,status,data){res.statusCode=status;res.setHeader('Content-Type
 function body(req){return new Promise((resolve,reject)=>{let s='';req.on('data',c=>{s+=c;if(s.length>1000000)reject(new Error('Request too large'));});req.on('end',()=>{try{resolve(s?JSON.parse(s):{});}catch(e){reject(new Error('Invalid JSON'));}});req.on('error',reject);});}
 function getCookie(req){const parts=(req.headers.cookie||'').split(';');for(const p of parts){const i=p.indexOf('=');if(p.slice(0,i).trim()==='pigcare_session')return decodeURIComponent(p.slice(i+1));}return '';}
 function setCookie(res,token,age){res.setHeader('Set-Cookie','pigcare_session='+encodeURIComponent(token)+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+age);}
-async function identity(sql,req,tokenOverride){
+async function identity(db,req,tokenOverride){
  const token=tokenOverride||getCookie(req);if(!token)return null;
  const rows=(await sql.query("SELECT u.id user_id,u.name,u.email,u.phone,u.preferred_language,f.id farm_id,f.name farm_name,f.province,f.district,f.municipality,f.address,f.phone farm_phone FROM public.sessions s JOIN public.users u ON u.id=s.user_id JOIN public.farm_memberships m ON m.user_id=u.id JOIN public.farms f ON f.id=m.farm_id WHERE s.token_hash=$1 AND s.expires_at>now() ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END,m.created_at LIMIT 1",[hash(token)])).rows;
  if(!rows.length)return null;const r=rows[0];return {user:{id:r.user_id,name:r.name,email:r.email,phone:r.phone,preferred_language:r.preferred_language},farm:{id:r.farm_id,name:r.farm_name,province:r.province,district:r.district,municipality:r.municipality,address:r.address,phone:r.farm_phone}};
@@ -53,10 +53,10 @@ module.exports=async function(req,res){
    const b=await body(req),mail=email(b.email),pass=String(b.password||'');const rows=(await db.query('SELECT id,password_hash FROM public.users WHERE email=$1',[mail])).rows;
    if(!rows.length||!(await bcrypt.compare(pass,rows[0].password_hash)))return send(res,401,{error:'Email or password is incorrect.'});
    const token=crypto.randomBytes(32).toString('base64url');await db.query("INSERT INTO public.sessions(user_id,token_hash,expires_at) VALUES($1,$2,now()+interval '30 days')",[rows[0].id,hash(token)]);
-   setCookie(res,token,2592000);return send(res,200,await identity(sql,req,token));
+   setCookie(res,token,2592000);return send(res,200,await identity(db,req,token));
   }
   if(path==='/auth/logout'&&method==='POST'){const token=getCookie(req);if(token)await db.query('DELETE FROM public.sessions WHERE token_hash=$1',[hash(token)]);setCookie(res,'',0);return send(res,200,{ok:true});}
-  const who=await identity(sql,req);
+  const who=await identity(db,req);
   if(path==='/auth/me'&&method==='GET')return who?send(res,200,who):send(res,401,{error:'Please sign in.'});
   if(!who)return send(res,401,{error:'Please sign in to access your farm.'});
   const farmId=who.farm.id,userId=who.user.id;
