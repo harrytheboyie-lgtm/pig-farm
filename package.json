@@ -1,0 +1,16 @@
+{
+  "name": "pigcare-nepal",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PigCare Nepal smart pig farm management",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "vercel dev"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.2",
+    "bcryptjs": "^3.0.2"
+  }
+}
