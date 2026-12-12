@@ -28,7 +28,9 @@ async function identity(sql,req,tokenOverride){
 module.exports=async function(req,res){
  const routeParts=req.query&&req.query.path;
  const fromQuery=Array.isArray(routeParts)?routeParts.join('/'):String(routeParts||'');
- const fromUrl=String(req.url||'').split('?')[0].replace(/^\\/api\\/?/,'');
+ const urlParts=String(req.url||'').split('?')[0].split('/').filter(Boolean);
+ if(urlParts[0]==='api')urlParts.shift();
+ const fromUrl=urlParts.join('/');
  const route=fromQuery||fromUrl;
  const path='/'+route.split('/').filter(Boolean).join('/');
  const method=req.method||'GET';
